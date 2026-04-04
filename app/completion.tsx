@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSessionStore } from '../store/sessionStore';
 import { usePreferencesStore } from '../store/preferencesStore';
@@ -8,6 +8,7 @@ import { openDatabase, Mantra } from '../db/database';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { Share2 } from 'lucide-react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 // Floating decorative dots
 const DOTS = [
@@ -21,6 +22,7 @@ export default function CompletionScreen() {
   const session = useSessionStore();
   const preferences = usePreferencesStore();
   const sankalpa = useSankalpaStore();
+  const { width } = useWindowDimensions();
 
   const [mantra, setMantra] = useState<Mantra | null>(null);
   const [isSaving, setIsSaving] = useState(true);
@@ -100,6 +102,16 @@ export default function CompletionScreen() {
   };
 
   const malaCount = session.malaRounds;
+  const shareCardWidth = Math.min(width - 68, 420);
+  const shareDateLabel = new Date().toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const shareName = preferences.userName?.trim() || 'Sadhak';
+  const shareStreakLabel = preferences.currentStreak > 0
+    ? `${preferences.currentStreak} day streak`
+    : 'Fresh start today';
 
   const handleShare = async () => {
     if (viewShotRef.current?.capture) {
@@ -152,7 +164,7 @@ export default function CompletionScreen() {
             </View>
           </View>
           <Text style={styles.title}>Jaap Sampann!</Text>
-          <Text style={styles.subtitle}>Session complete — well done, {preferences.userName}</Text>
+          <Text style={styles.subtitle}>Session complete - well done, {shareName}</Text>
         </View>
 
         {/* 2x2 Stats Card */}
@@ -197,21 +209,102 @@ export default function CompletionScreen() {
 
         {/* Share section */}
         <Text style={styles.shareSectionLabel}>SHARE YOUR JAAP</Text>
-        <View style={styles.shareRow}>
+        <View style={styles.shareSection}>
           <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 0.95 }}>
-            <View style={styles.shareCard}>
-              <Text style={styles.shareCardHeader}>TODAY'S JAAP</Text>
-              <Text style={styles.shareCardMantra}>{mantra?.sanskrit || 'ॐ'}</Text>
-              <Text style={styles.shareCardStats}>
-                {session.count} x {malaCount} mala · {preferences.currentStreak} day streak
-              </Text>
-              <Text style={styles.shareCardBrand}>JaapSaathi · jaapsaathi.app</Text>
+            <View style={[styles.shareCard, { width: shareCardWidth }]} collapsable={false}>
+              <View style={[styles.shareGlow, styles.shareGlowTop]} />
+              <View style={[styles.shareGlow, styles.shareGlowBottom]} />
+              <Svg
+                pointerEvents="none"
+                style={styles.sharePattern}
+                viewBox="0 0 100 180"
+                preserveAspectRatio="none">
+                <Circle cx="76" cy="26" r="20" stroke="rgba(240, 193, 112, 0.16)" strokeWidth="0.8" fill="none" />
+                <Circle cx="22" cy="132" r="28" stroke="rgba(240, 193, 112, 0.08)" strokeWidth="0.8" fill="none" />
+                <Circle
+                  cx="50"
+                  cy="88"
+                  r="28"
+                  stroke="rgba(245, 222, 179, 0.10)"
+                  strokeWidth="0.9"
+                  fill="none"
+                  strokeDasharray="1.4 3.2"
+                />
+                <Path
+                  d="M-8 148 C 16 126, 40 122, 58 134 S 98 164, 114 136"
+                  stroke="rgba(245, 222, 179, 0.08)"
+                  strokeWidth="1"
+                  fill="none"
+                />
+                <Path
+                  d="M12 34 C 28 18, 46 16, 70 24"
+                  stroke="rgba(212, 124, 42, 0.18)"
+                  strokeWidth="1"
+                  fill="none"
+                />
+              </Svg>
+
+              <View style={styles.shareCardTopRow}>
+                <View style={styles.shareBadge}>
+                  <Text style={styles.shareBadgeText}>JAAP COMPLETE</Text>
+                </View>
+                <Text style={styles.shareDate}>{shareDateLabel}</Text>
+              </View>
+
+              <View style={styles.shareHero}>
+                <Text style={styles.shareGreeting}>For {shareName}</Text>
+                <View style={styles.shareCountHalo}>
+                  <View style={styles.shareCountHaloOuter}>
+                    <View style={styles.shareCountHaloInner}>
+                      <Text style={styles.shareCardCount}>{session.count}</Text>
+                      <Text style={styles.shareCardCountLabel}>chants offered</Text>
+                    </View>
+                  </View>
+                </View>
+                <Text style={styles.shareHeroSubtext}>
+                  {malaCount} mala{malaCount !== 1 ? 's' : ''} completed in {formatTime(durationSecs)}
+                </Text>
+              </View>
+
+              <View style={styles.shareMantraBlock}>
+                <Text style={styles.shareCardHeader}>{"TODAY'S MANTRA"}</Text>
+                <Text style={styles.shareCardMantra}>{mantra?.sanskrit || 'ॐ'}</Text>
+                <Text style={styles.shareCardMeaning}>
+                  {mantra?.transliteration || 'Om'}
+                  {mantra?.deity ? ` • ${mantra.deity}` : ''}
+                </Text>
+              </View>
+
+              <View style={styles.shareStatsGrid}>
+                <View style={styles.shareStatPill}>
+                  <Text style={styles.shareStatLabel}>Streak</Text>
+                  <Text style={styles.shareStatValue}>{shareStreakLabel}</Text>
+                </View>
+                <View style={styles.shareStatPill}>
+                  <Text style={styles.shareStatLabel}>Focus</Text>
+                  <Text style={styles.shareStatValue}>{formatTime(durationSecs)}</Text>
+                </View>
+                <View style={[styles.shareStatPill, styles.shareStatPillWide]}>
+                  <Text style={styles.shareStatLabel}>Session Note</Text>
+                  <Text style={styles.shareStatValue}>
+                    {isLongestStreak ? 'Longest streak yet' : 'One more mindful round complete'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.shareFooter}>
+                <Text style={styles.shareCardBrand}>Shared from JaapSaathi</Text>
+                <Text style={styles.shareCardBrandSub}>jaapsaathi.app</Text>
+              </View>
             </View>
           </ViewShot>
 
           <Pressable onPress={handleShare} style={styles.shareButton}>
-            <Share2 size={22} color="#D47C2A" />
-            <Text style={styles.shareButtonText}>Share{'\n'}to status</Text>
+            <Share2 size={22} color="#FFF4E4" />
+            <View style={styles.shareButtonCopy}>
+              <Text style={styles.shareButtonTitle}>Share to status</Text>
+              <Text style={styles.shareButtonText}>Export this full-screen card for WhatsApp or Instagram stories</Text>
+            </View>
           </Pressable>
         </View>
 
@@ -294,21 +387,226 @@ const styles = StyleSheet.create({
     fontSize: 11, fontWeight: '700', color: TEXT_HINT,
     letterSpacing: 2, marginBottom: 10,
   },
-  shareRow: {
-    flexDirection: 'row', gap: 12,
-    backgroundColor: CARD_BG, borderRadius: 18,
-    borderWidth: 1, borderColor: BORDER,
-    padding: 14, marginBottom: 28, alignItems: 'center',
+  shareSection: {
+    backgroundColor: CARD_BG,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: BORDER,
+    padding: 14,
+    marginBottom: 28,
+    gap: 14,
   },
   shareCard: {
-    flex: 1, backgroundColor: '#4A2800', borderRadius: 12, padding: 14,
+    alignSelf: 'center',
+    aspectRatio: 9 / 16,
+    backgroundColor: '#341300',
+    borderRadius: 28,
+    padding: 20,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 222, 179, 0.10)',
   },
-  shareCardHeader: { fontSize: 10, fontWeight: '700', color: TEXT_HINT, letterSpacing: 1.5, marginBottom: 6 },
-  shareCardMantra: { fontSize: 20, color: TEXT_PRIMARY, fontWeight: '600', marginBottom: 6 },
-  shareCardStats: { fontSize: 13, color: AMBER, fontWeight: '600', marginBottom: 4 },
-  shareCardBrand: { fontSize: 11, color: TEXT_HINT },
-  shareButton: { alignItems: 'center', gap: 6, paddingHorizontal: 10 },
-  shareButtonText: { fontSize: 13, color: TEXT_PRIMARY, textAlign: 'center', fontWeight: '500' },
+  sharePattern: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  shareGlow: {
+    position: 'absolute',
+    borderRadius: 999,
+    backgroundColor: AMBER,
+    opacity: 0.10,
+  },
+  shareGlowTop: {
+    width: 220,
+    height: 220,
+    top: -70,
+    right: -80,
+  },
+  shareGlowBottom: {
+    width: 200,
+    height: 200,
+    bottom: -90,
+    left: -70,
+  },
+  shareCardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  shareBadge: {
+    backgroundColor: 'rgba(245, 222, 179, 0.10)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 222, 179, 0.12)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  shareBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: TEXT_PRIMARY,
+    letterSpacing: 1.6,
+  },
+  shareDate: {
+    fontSize: 12,
+    color: TEXT_SECONDARY,
+    fontWeight: '600',
+  },
+  shareHero: {
+    alignItems: 'center',
+    marginTop: 14,
+  },
+  shareGreeting: {
+    fontSize: 16,
+    color: TEXT_SECONDARY,
+    fontWeight: '600',
+    marginBottom: 18,
+  },
+  shareCountHalo: {
+    width: '100%',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  shareCountHaloOuter: {
+    width: '84%',
+    aspectRatio: 1,
+    borderRadius: 999,
+    padding: 16,
+    backgroundColor: 'rgba(20, 9, 2, 0.26)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 222, 179, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareCountHaloInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: 'rgba(74, 40, 0, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 124, 42, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareCardCount: {
+    fontSize: 72,
+    lineHeight: 78,
+    fontWeight: '300',
+    color: '#FFF4E4',
+    letterSpacing: -2,
+  },
+  shareCardCountLabel: {
+    marginTop: 10,
+    fontSize: 12,
+    color: TEXT_SECONDARY,
+    fontWeight: '700',
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
+  shareHeroSubtext: {
+    fontSize: 16,
+    color: AMBER,
+    fontWeight: '600',
+    textAlign: 'center',
+    maxWidth: '88%',
+    lineHeight: 24,
+  },
+  shareMantraBlock: {
+    backgroundColor: 'rgba(245, 222, 179, 0.08)',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 222, 179, 0.10)',
+  },
+  shareCardHeader: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: TEXT_HINT,
+    letterSpacing: 1.8,
+    marginBottom: 12,
+  },
+  shareCardMantra: {
+    fontSize: 30,
+    lineHeight: 38,
+    color: '#FFF4E4',
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  shareCardMeaning: {
+    fontSize: 14,
+    color: TEXT_SECONDARY,
+    lineHeight: 20,
+  },
+  shareStatsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  shareStatPill: {
+    flexGrow: 1,
+    flexBasis: '47%',
+    backgroundColor: 'rgba(20, 9, 2, 0.28)',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 222, 179, 0.08)',
+  },
+  shareStatPillWide: {
+    flexBasis: '100%',
+  },
+  shareStatLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: TEXT_HINT,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 7,
+  },
+  shareStatValue: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: TEXT_PRIMARY,
+    fontWeight: '600',
+  },
+  shareFooter: {
+    paddingTop: 6,
+    alignItems: 'center',
+  },
+  shareCardBrand: {
+    fontSize: 13,
+    color: TEXT_PRIMARY,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  shareCardBrandSub: {
+    fontSize: 11,
+    color: TEXT_HINT,
+    letterSpacing: 1.4,
+  },
+  shareButton: {
+    backgroundColor: AMBER,
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  shareButtonCopy: {
+    flex: 1,
+  },
+  shareButtonTitle: {
+    fontSize: 18,
+    color: '#FFF9F1',
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  shareButtonText: {
+    fontSize: 13,
+    color: '#FFE1BF',
+    lineHeight: 18,
+    fontWeight: '500',
+  },
 
   // Bottom buttons
   buttonsRow: { flexDirection: 'row', gap: 12 },
