@@ -1,5 +1,5 @@
-import { create } from 'zustand';
-import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
+import { create } from 'zustand/index.js';
+import { persist, createJSONStorage, StateStorage } from 'zustand/middleware.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 

@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create } from 'zustand/index.js';
 import { openDatabase, Sankalpa } from '../db/database';
 
 interface SankalpaStoreState {

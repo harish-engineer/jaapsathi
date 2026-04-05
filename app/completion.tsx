@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, StyleSheet, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { useSessionStore } from '../store/sessionStore';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { useSankalpaStore } from '../store/sankalpaStore';
@@ -15,6 +16,7 @@ const DOTS = [
   { top: '18%', left: '10%' }, { top: '22%', left: '62%' },
   { top: '30%', left: '88%' }, { top: '34%', left: '5%' },
 ];
+const COMPLETION_BELL = require('../assets/audio/temple-bell.wav');
 
 export default function CompletionScreen() {
   const router = useRouter();
@@ -27,11 +29,54 @@ export default function CompletionScreen() {
   const [isLongestStreak, setIsLongestStreak] = useState(false);
   const viewShotRef = useRef<ViewShot>(null);
   const hasSaved = useRef(false);                    // prevent double-save
+  const hasPlayedBell = useRef(false);
+  const bellPlayer = useAudioPlayer(COMPLETION_BELL, { keepAudioSessionActive: true });
 
   // Snapshot duration at mount time before startTime can be cleared
   const durationSecs = useRef(
     session.startTime ? Math.floor((Date.now() - session.startTime) / 1000) : 0
   ).current;
+
+  useEffect(() => {
+    if (hasPlayedBell.current || !session.mantraId || session.count === 0) {
+      return;
+    }
+
+    hasPlayedBell.current = true;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        if (Platform.OS === 'ios') {
+          await setAudioModeAsync({
+            playsInSilentMode: true,
+          });
+        }
+      } catch (err) {
+        console.warn('Completion bell audio mode error:', err);
+      }
+
+      try {
+        // Expo Go can lag briefly before local audio assets become playable, so
+        // wait a short moment for the player to finish loading before we ring.
+        for (let attempt = 0; attempt < 20 && !bellPlayer.isLoaded; attempt += 1) {
+          if (cancelled) return;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        if (cancelled) return;
+        bellPlayer.volume = 1;
+        await bellPlayer.seekTo(0);
+        bellPlayer.play();
+      } catch (err) {
+        console.warn('Completion bell error:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      bellPlayer.pause();
+    };
+  }, [bellPlayer, session.count, session.mantraId]);
 
   useEffect(() => {
     async function saveSession() {
@@ -200,7 +245,7 @@ export default function CompletionScreen() {
         <View style={styles.shareRow}>
           <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 0.95 }}>
             <View style={styles.shareCard}>
-              <Text style={styles.shareCardHeader}>TODAY'S JAAP</Text>
+              <Text style={styles.shareCardHeader}>{"TODAY'S JAAP"}</Text>
               <Text style={styles.shareCardMantra}>{mantra?.sanskrit || 'ॐ'}</Text>
               <Text style={styles.shareCardStats}>
                 {session.count} x {malaCount} mala · {preferences.currentStreak} day streak
