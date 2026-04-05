@@ -2,7 +2,7 @@
 
 Owner: TBD
 Status: draft
-Last Updated: 2026-03-31
+Last Updated: 2026-04-05
 Related: [../index.md](../index.md)
 
 ## Purpose
@@ -17,6 +17,7 @@ In scope:
 - Save-on-mount behavior for finished sessions.
 - Celebration UI content and post-session calls to action.
 - Share-card capture and native share handoff.
+- Mobile review and feedback prompt timing tied to completion.
 
 Out of scope:
 
@@ -31,6 +32,7 @@ Out of scope:
 - Share behavior uses an image capture of a composed card, then hands it to the native share sheet.
 - Post-session actions currently prioritize continuing jaap or viewing stats.
 - A soothing temple-bell sound should play when the completion screen is reached so the user can hear that one-mala jaap is complete even with eyes closed.
+- After `3` real completed sessions, mobile should show a one-time sentiment prompt from the completion screen.
 
 ## Completion Entry
 
@@ -46,7 +48,8 @@ Out of scope:
 3. Upsert the matching `daily_stats` row.
 4. Update streak state in persisted preferences.
 5. Add progress to the matching active sankalpa, if present.
-6. Exit loading state and render celebration content.
+6. Decide whether the one-time review prompt should appear.
+7. Exit loading state and render celebration content.
 
 ## Celebration UI
 
@@ -54,6 +57,7 @@ Out of scope:
 - Show streak reinforcement when a streak exists.
 - Play a completion bell sound as the arrival cue for the celebration state.
 - Offer a shareable card preview.
+- Optionally present the one-time review and feedback prompt on mobile once the session milestone is reached.
 - Offer `Continue Jaap` and `View Stats` actions.
 
 ## Share Flow
@@ -76,6 +80,8 @@ Out of scope:
 - The route currently passes a `duration` param that the screen does not use.
 - Sharing depends on device support and environment capabilities.
 - The share card currently uses fixed copy and branding.
+- Store review availability varies by build type and platform environment.
+- Low-rating feedback delivery is intentionally incomplete until a support inbox exists.
 
 ## Open Questions
 

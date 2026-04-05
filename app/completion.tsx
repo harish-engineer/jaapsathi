@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, StyleSheet, Platform } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, StyleSheet, Platform, Modal, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import * as StoreReview from 'expo-store-review';
 import { useSessionStore } from '../store/sessionStore';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { useSankalpaStore } from '../store/sankalpaStore';
@@ -17,6 +18,9 @@ const DOTS = [
   { top: '30%', left: '88%' }, { top: '34%', left: '5%' },
 ];
 const COMPLETION_BELL = require('../assets/audio/temple-bell.wav');
+const REVIEW_TRIGGER_SESSION_COUNT = 3;
+const REAL_SESSION_ID_LIKE = 'mock_%';
+const FEEDBACK_EMAIL_ENABLED = false;
 
 export default function CompletionScreen() {
   const router = useRouter();
@@ -27,6 +31,10 @@ export default function CompletionScreen() {
   const [mantra, setMantra] = useState<Mantra | null>(null);
   const [isSaving, setIsSaving] = useState(true);
   const [isLongestStreak, setIsLongestStreak] = useState(false);
+  const [showReviewPrompt, setShowReviewPrompt] = useState(false);
+  const [selectedReviewStars, setSelectedReviewStars] = useState(0);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [isRequestingReview, setIsRequestingReview] = useState(false);
   const viewShotRef = useRef<ViewShot>(null);
   const hasSaved = useRef(false);                    // prevent double-save
   const hasPlayedBell = useRef(false);
@@ -123,10 +131,25 @@ export default function CompletionScreen() {
         preferences.updateStreak(todayString);
         setIsLongestStreak(preferences.currentStreak >= prevBest);
 
+        const realSessionCountResult = await db.getFirstAsync<{ count: number }>(
+          'SELECT COUNT(*) AS count FROM sessions WHERE id NOT LIKE ?',
+          REAL_SESSION_ID_LIKE
+        );
+        const realSessionCount = Number(realSessionCountResult?.count || 0);
+
         // Contribute to active Sankalpa — only if this session's mantra matches
         const matchingSankalpa = sankalpa.getSankalpaForMantra(safeMantraId);
         if (matchingSankalpa) {
           await sankalpa.addProgress(safeMantraId, Number(session.count || 0));
+        }
+
+        if (
+          Platform.OS !== 'web' &&
+          realSessionCount >= REVIEW_TRIGGER_SESSION_COUNT &&
+          !preferences.reviewPromptShown
+        ) {
+          preferences.setReviewPromptShown(true);
+          setShowReviewPrompt(true);
         }
 
       } catch (err) {
@@ -136,7 +159,7 @@ export default function CompletionScreen() {
       }
     }
     saveSession();
-  }, []);
+  }, [durationSecs, preferences, sankalpa, session.count, session.mantraId]);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -145,6 +168,52 @@ export default function CompletionScreen() {
   };
 
   const malaCount = session.malaRounds;
+
+  const dismissReviewPrompt = () => {
+    if (isRequestingReview) return;
+    setShowReviewPrompt(false);
+    setSelectedReviewStars(0);
+    setFeedbackText('');
+  };
+
+  const handlePositiveReview = async () => {
+    setIsRequestingReview(true);
+    setShowReviewPrompt(false);
+
+    try {
+      const hasReviewAction = await StoreReview.hasAction();
+
+      if (!hasReviewAction) {
+        Alert.alert(
+          'Thank you for the encouragement',
+          'The App Store / Play Store review prompt will be available in a store build.'
+        );
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await StoreReview.requestReview();
+    } catch (err) {
+      console.warn('Store review error:', err);
+      Alert.alert(
+        'Thanks for the support',
+        'We could not open the store review prompt in this build, but your encouragement still means a lot.'
+      );
+    } finally {
+      setIsRequestingReview(false);
+      setSelectedReviewStars(0);
+    }
+  };
+
+  const handleStarPress = async (stars: number) => {
+    if (isRequestingReview) return;
+
+    setSelectedReviewStars(stars);
+
+    if (stars >= 4) {
+      await handlePositiveReview();
+    }
+  };
 
   const handleShare = async () => {
     if (viewShotRef.current?.capture) {
@@ -186,6 +255,74 @@ export default function CompletionScreen() {
       {DOTS.map((dot, i) => (
         <View key={i} style={[styles.dot, { top: dot.top as any, left: dot.left as any }]} />
       ))}
+
+      <Modal
+        visible={showReviewPrompt}
+        transparent
+        animationType="fade"
+        onRequestClose={dismissReviewPrompt}
+      >
+        <View style={styles.reviewBackdrop}>
+          <View style={styles.reviewCard}>
+            <Text style={styles.reviewEyebrow}>YOUR FEEDBACK</Text>
+            <Text style={styles.reviewTitle}>How has your Jaap journey felt so far?</Text>
+            <Text style={styles.reviewBody}>
+              Three completed sessions in, we would love a quick pulse check to keep JaapSaathi peaceful and supportive.
+            </Text>
+
+            <View style={styles.starRow}>
+              {[1, 2, 3, 4, 5].map((star) => {
+                const isActive = star <= selectedReviewStars;
+                return (
+                  <Pressable
+                    key={star}
+                    onPress={() => void handleStarPress(star)}
+                    disabled={isRequestingReview}
+                    style={({ pressed }) => [
+                      styles.starButton,
+                      isActive ? styles.starButtonActive : null,
+                      pressed ? styles.starButtonPressed : null,
+                    ]}
+                  >
+                    <Text style={[styles.starText, isActive ? styles.starTextActive : null]}>★</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {selectedReviewStars > 0 && selectedReviewStars <= 3 && (
+              <View style={styles.feedbackBox}>
+                <Text style={styles.feedbackTitle}>Tell us what would help most.</Text>
+                <TextInput
+                  value={feedbackText}
+                  onChangeText={setFeedbackText}
+                  multiline
+                  textAlignVertical="top"
+                  placeholder="Share what felt confusing, distracting, or missing."
+                  placeholderTextColor={TEXT_HINT}
+                  style={styles.feedbackInput}
+                />
+                <Pressable disabled style={[styles.feedbackButton, styles.feedbackButtonDisabled]}>
+                  <Text style={styles.feedbackButtonDisabledText}>Share Feedback</Text>
+                </Pressable>
+                {!FEEDBACK_EMAIL_ENABLED && (
+                  <Text style={styles.feedbackHelper}>
+                    Feedback sending is disabled until the support email is configured.
+                  </Text>
+                )}
+              </View>
+            )}
+
+            <Pressable
+              onPress={dismissReviewPrompt}
+              disabled={isRequestingReview}
+              style={styles.reviewLaterButton}
+            >
+              <Text style={styles.reviewLaterText}>Maybe Later</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
@@ -292,6 +429,127 @@ const styles = StyleSheet.create({
     backgroundColor: AMBER, opacity: 0.5,
   },
   scroll: { paddingTop: 60, paddingHorizontal: 20, paddingBottom: 40 },
+
+  reviewBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 8, 0, 0.72)',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  reviewCard: {
+    backgroundColor: CARD_BG,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: BORDER,
+    padding: 22,
+  },
+  reviewEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 2,
+    color: TEXT_HINT,
+    marginBottom: 10,
+  },
+  reviewTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '700',
+    color: TEXT_PRIMARY,
+    marginBottom: 8,
+  },
+  reviewBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: TEXT_SECONDARY,
+    marginBottom: 20,
+  },
+  starRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 10,
+  },
+  starButton: {
+    flex: 1,
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: '#4A2800',
+  },
+  starButtonActive: {
+    backgroundColor: '#5A2F00',
+    borderColor: AMBER,
+  },
+  starButtonPressed: {
+    opacity: 0.82,
+  },
+  starText: {
+    fontSize: 28,
+    color: TEXT_HINT,
+  },
+  starTextActive: {
+    color: AMBER,
+  },
+  feedbackBox: {
+    marginTop: 12,
+    backgroundColor: '#4A2800',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: BORDER,
+    padding: 16,
+  },
+  feedbackTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: TEXT_PRIMARY,
+    marginBottom: 10,
+  },
+  feedbackInput: {
+    minHeight: 112,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: '#2E1600',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: TEXT_PRIMARY,
+    fontSize: 15,
+    marginBottom: 12,
+  },
+  feedbackButton: {
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feedbackButtonDisabled: {
+    backgroundColor: '#5A3010',
+    opacity: 0.55,
+  },
+  feedbackButtonDisabledText: {
+    color: TEXT_PRIMARY,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  feedbackHelper: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: TEXT_HINT,
+    marginTop: 10,
+  },
+  reviewLaterButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 18,
+  },
+  reviewLaterText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: TEXT_SECONDARY,
+  },
 
   // Header
   headerSection: { alignItems: 'center', marginBottom: 28 },

@@ -2,7 +2,7 @@
 
 Owner: TBD
 Status: draft
-Last Updated: 2026-03-31
+Last Updated: 2026-04-05
 Related: [../index.md](../index.md)
 
 ## Purpose
@@ -38,7 +38,7 @@ Out of scope:
 - Daily reminder toggle and time row.
 - Default mala count row.
 - Placeholder `Change Name` row.
-- Testing-oriented `Test App From Scratch` action.
+- Development-only testing tools section.
 
 ## Editable Controls Today
 
@@ -46,16 +46,17 @@ Out of scope:
 - Reminder toggle enables or disables daily reminders.
 - Reminder time row opens the time picker when reminders are enabled.
 - Default mala count cycles between `108`, `27`, and `54`.
+- Development builds expose explicit testing actions for seeding mock history, clearing practice data, and starting from scratch.
 
 ## Non-Final Or Placeholder Elements
 
 - `Change Name` looks interactive but has no editing flow yet.
-- `Test App From Scratch` is explicitly a testing-oriented action and is already listed for removal in the todo notes.
+- Testing tools are intentionally hidden outside development builds.
 
 ## UX Risks
 
 - Users may expect `Change Name` to work immediately.
-- A destructive testing action on a profile screen can feel out of place in a production build.
+- Even in development, destructive testing tools need clear labels because they can wipe local progress quickly.
 - The current screen does not yet expose some blueprint-level preferences like favourite mantra or richer profile identity.
 
 ## Open Questions

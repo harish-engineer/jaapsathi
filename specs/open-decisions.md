@@ -81,6 +81,11 @@ Question: Should `Change Name` become a real edit flow, and should the profile t
 Why it matters: This determines whether profile remains a compact settings page or becomes a richer identity surface.
 Source: [profile-settings.md](./user-setup-and-preferences/profile-settings.md)
 
+### Feedback Destination
+Question: Which support email or feedback destination should low-rating users send their written feedback to?
+Why it matters: This determines when the currently disabled `Share Feedback` action can be enabled and whether feedback goes to email, form tooling, or a future backend.
+Source: [review-and-feedback-prompt.md](./practice-session/review-and-feedback-prompt.md)
+
 ## Local First Data
 
 ### Bootstrap Safety

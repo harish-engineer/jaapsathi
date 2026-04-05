@@ -38,6 +38,180 @@ export type Sankalpa = {
   created_at: string;
 };
 
+const BUILT_IN_MANTRAS: Mantra[] = [
+  {
+    id: 'om',
+    tradition_id: 'hindu',
+    deity: 'Shiva',
+    sanskrit: 'ॐ',
+    transliteration: 'Om',
+    meaning: 'The primordial sound of the universe',
+    recommended_count: 108,
+  },
+  {
+    id: 'shiva_panchakshari',
+    tradition_id: 'hindu',
+    deity: 'Shiva',
+    sanskrit: 'ॐ नमः शिवाय',
+    transliteration: 'Om Namah Shivaya',
+    meaning: 'Adoration to Lord Shiva',
+    recommended_count: 108,
+  },
+  {
+    id: 'ganesh_mool',
+    tradition_id: 'hindu',
+    deity: 'Ganesh',
+    sanskrit: 'ॐ गं गणपतये नमः',
+    transliteration: 'Om Gam Ganapataye Namaha',
+    meaning: 'Salutations to the remover of obstacles',
+    recommended_count: 108,
+  },
+  {
+    id: 'gayatri',
+    tradition_id: 'hindu',
+    deity: 'Devi',
+    sanskrit: 'ॐ भूर्भुवः स्वः तत्सवितुर्वरेण्यं भर्गो देवस्य धीमहि धियो यो नः प्रचोदयात्',
+    transliteration: 'Om Bhur Bhuva Svaha Tat Savitur Varenyam',
+    meaning: 'May the divine light of the Supreme awaken our intellect',
+    recommended_count: 108,
+  },
+];
+
+type PracticeProgressSnapshot = {
+  currentStreak: number;
+  bestStreak: number;
+  lastSessionDate: string;
+};
+
+async function ensureBuiltInMantras(db: SQLite.SQLiteDatabase) {
+  const countResult = await db.getAllAsync<{ count: number }>('SELECT COUNT(*) as count FROM mantras');
+  if (countResult[0]?.count !== 0) return;
+
+  for (const mantra of BUILT_IN_MANTRAS) {
+    await db.runAsync(
+      'INSERT INTO mantras (id, tradition_id, deity, sanskrit, transliteration, meaning, recommended_count) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      mantra.id,
+      mantra.tradition_id,
+      mantra.deity,
+      mantra.sanskrit,
+      mantra.transliteration,
+      mantra.meaning,
+      mantra.recommended_count
+    );
+  }
+}
+
+function getDateOnly(date: Date) {
+  return date.toISOString().split('T')[0];
+}
+
+function calculatePracticeProgressSnapshot(dateStrings: string[]): PracticeProgressSnapshot {
+  const uniqueDates = [...new Set(dateStrings)].sort();
+  if (uniqueDates.length === 0) {
+    return { currentStreak: 0, bestStreak: 0, lastSessionDate: '' };
+  }
+
+  let bestStreak = 1;
+  let runningStreak = 1;
+
+  for (let index = 1; index < uniqueDates.length; index += 1) {
+    const previousDate = new Date(uniqueDates[index - 1]);
+    const currentDate = new Date(uniqueDates[index]);
+    const dayDiff = Math.round((currentDate.getTime() - previousDate.getTime()) / 86400000);
+
+    if (dayDiff === 1) {
+      runningStreak += 1;
+    } else {
+      runningStreak = 1;
+    }
+
+    bestStreak = Math.max(bestStreak, runningStreak);
+  }
+
+  let currentStreak = 1;
+  for (let index = uniqueDates.length - 1; index > 0; index -= 1) {
+    const currentDate = new Date(uniqueDates[index]);
+    const previousDate = new Date(uniqueDates[index - 1]);
+    const dayDiff = Math.round((currentDate.getTime() - previousDate.getTime()) / 86400000);
+
+    if (dayDiff !== 1) break;
+    currentStreak += 1;
+  }
+
+  return {
+    currentStreak,
+    bestStreak,
+    lastSessionDate: uniqueDates[uniqueDates.length - 1],
+  };
+}
+
+export async function getPracticeProgressSnapshot(): Promise<PracticeProgressSnapshot> {
+  const db = await openDatabase();
+  const dailyRows = await db.getAllAsync<{ date: string }>('SELECT date FROM daily_stats ORDER BY date ASC');
+  return calculatePracticeProgressSnapshot(dailyRows.map((row) => row.date));
+}
+
+export async function clearPracticeDataForTesting() {
+  const db = await openDatabase();
+  await db.execAsync('DELETE FROM sessions; DELETE FROM daily_stats; DELETE FROM sankalpas;');
+}
+
+export async function resetDatabaseForFreshStart() {
+  const db = await openDatabase();
+  await clearPracticeDataForTesting();
+  await db.runAsync("DELETE FROM mantras WHERE tradition_id = 'custom'");
+  await ensureBuiltInMantras(db);
+}
+
+export async function seedMockHistoryForTesting(): Promise<PracticeProgressSnapshot> {
+  const db = await openDatabase();
+  await ensureBuiltInMantras(db);
+  await clearPracticeDataForTesting();
+
+  const today = new Date();
+  const mantraIds = BUILT_IN_MANTRAS.map((mantra) => mantra.id);
+  const seededDates: string[] = [];
+
+  for (let i = 0; i < 90; i += 1) {
+    if (Math.random() > 0.7) continue;
+
+    const day = new Date(today);
+    day.setDate(today.getDate() - i);
+    const dateStr = getDateOnly(day);
+    seededDates.push(dateStr);
+
+    const sessionsToday = Math.floor(Math.random() * 3) + 1;
+    let totalCount = 0;
+
+    for (let sessionIndex = 0; sessionIndex < sessionsToday; sessionIndex += 1) {
+      const countOptions = [27, 54, 108, 108, 108];
+      const count = countOptions[Math.floor(Math.random() * countOptions.length)];
+      totalCount += count;
+
+      const completedAt = new Date(day);
+      completedAt.setHours(8 + Math.floor(Math.random() * 10), 0, 0, 0);
+
+      await db.runAsync(
+        'INSERT INTO sessions (id, mantra_id, count, duration_seconds, completed_at) VALUES (?, ?, ?, ?, ?)',
+        `mock_${i}_${sessionIndex}`,
+        mantraIds[Math.floor(Math.random() * mantraIds.length)],
+        count,
+        count * 2,
+        completedAt.toISOString()
+      );
+    }
+
+    await db.runAsync(
+      'INSERT INTO daily_stats (date, total_count, session_count) VALUES (?, ?, ?)',
+      dateStr,
+      totalCount,
+      sessionsToday
+    );
+  }
+
+  return calculatePracticeProgressSnapshot(seededDates);
+}
+
 let _db: SQLite.SQLiteDatabase | null = null;
 let _dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -112,97 +286,5 @@ export async function initDatabase() {
     );
   `);
 
-  // Seed default mantras if not exists
-  const countResult = await db.getAllAsync<{count: number}>('SELECT COUNT(*) as count FROM mantras');
-  if (countResult[0]?.count === 0) {
-    const seedData: Mantra[] = [
-      {
-        id: 'om',
-        tradition_id: 'hindu',
-        deity: 'Shiva',
-        sanskrit: 'ॐ',
-        transliteration: 'Om',
-        meaning: 'The primordial sound of the universe',
-        recommended_count: 108
-      },
-      {
-        id: 'shiva_panchakshari',
-        tradition_id: 'hindu',
-        deity: 'Shiva',
-        sanskrit: 'ॐ नमः शिवाय',
-        transliteration: 'Om Namah Shivaya',
-        meaning: 'Adoration to Lord Shiva',
-        recommended_count: 108
-      },
-      {
-        id: 'ganesh_mool',
-        tradition_id: 'hindu',
-        deity: 'Ganesh',
-        sanskrit: 'ॐ गं गणपतये नमः',
-        transliteration: 'Om Gam Ganapataye Namaha',
-        meaning: 'Salutations to the remover of obstacles',
-        recommended_count: 108
-      },
-      {
-        id: 'gayatri',
-        tradition_id: 'hindu',
-        deity: 'Devi',
-        sanskrit: 'ॐ भूर्भुवः स्वः तत्सवितुर्वरेण्यं भर्गो देवस्य धीमहि धियो यो नः प्रचोदयात्',
-        transliteration: 'Om Bhur Bhuva Svaha Tat Savitur Varenyam',
-        meaning: 'May the divine light of the Supreme awaken our intellect',
-        recommended_count: 108
-      }
-    ];
-
-    for (const m of seedData) {
-      await db.runAsync(
-        'INSERT INTO mantras (id, tradition_id, deity, sanskrit, transliteration, meaning, recommended_count) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        m.id, m.tradition_id, m.deity, m.sanskrit, m.transliteration, m.meaning, m.recommended_count
-      );
-    }
-  }
-
-  // Seed history if empty or sparse for testing reasons
-  const sessionCount = await db.getAllAsync<{count: number}>('SELECT COUNT(*) as count FROM sessions');
-  if (sessionCount[0]?.count < 10) {
-    console.log('Seeding 3 months of mock session data for realistic UI...');
-    await db.execAsync('DELETE FROM sessions; DELETE FROM daily_stats;');
-    
-    const today = new Date();
-    const mantraIds = ['om', 'shiva_panchakshari', 'ganesh_mool', 'gayatri'];
-
-    for (let i = 0; i < 90; i++) {
-        // Skip some days randomly (~30% miss rate) to make streak gaps
-        if (Math.random() > 0.70) continue;
-
-        const d = new Date(today);
-        d.setDate(today.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
-        
-        const sessionsToday = Math.floor(Math.random() * 3) + 1; // 1 to 3 sessions
-        let totalCount = 0;
-
-        for (let j = 0; j < sessionsToday; j++) {
-            const id = `mock_${i}_${j}`;
-            const count = [27, 54, 108, 108, 108][Math.floor(Math.random() * 5)];
-            totalCount += count;
-            const duration = count * 2; // rough estimate (2s per chant)
-            const mantraId = mantraIds[Math.floor(Math.random() * mantraIds.length)];
-            
-            // Set completion time to sometime in the middle of that day
-            const completedAt = new Date(d);
-            completedAt.setHours(8 + Math.floor(Math.random() * 10), 0, 0, 0);
-            
-            await db.runAsync(
-              'INSERT INTO sessions (id, mantra_id, count, duration_seconds, completed_at) VALUES (?, ?, ?, ?, ?)',
-              id, mantraId, count, duration, completedAt.toISOString()
-            );
-        }
-
-        await db.runAsync(
-          'INSERT INTO daily_stats (date, total_count, session_count) VALUES (?, ?, ?)',
-          dateStr, totalCount, sessionsToday
-        );
-    }
-  }
+  await ensureBuiltInMantras(db);
 }

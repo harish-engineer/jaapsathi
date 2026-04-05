@@ -11,6 +11,7 @@ export interface SessionState {
   startSession: (mantraId: string, targetCount: number) => void;
   incrementCount: () => void;
   resetSession: () => void;
+  clearSessionState: () => void;
   updateTargetCount: (targetCount: number) => void;
 }
 
@@ -34,7 +35,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   incrementCount: () => {
-    const { count, malaRounds, targetCount } = get();
+    const { count, targetCount } = get();
     const newCount = count + 1;
     // Mala round increments every targetCount beads (27, 54, or 108)
     const newMalaRounds = Math.floor(newCount / targetCount);
@@ -50,6 +51,17 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       targetCount: state.targetCount, // Preserve targetCount for next session
       startTime: null,
     }));
+  },
+
+  clearSessionState: () => {
+    set({
+      isActive: false,
+      mantraId: null,
+      count: 0,
+      malaRounds: 0,
+      targetCount: 108,
+      startTime: null,
+    });
   },
 
   updateTargetCount: (targetCount) => {

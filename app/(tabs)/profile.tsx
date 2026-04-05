@@ -1,9 +1,17 @@
 import { useState } from 'react';
-import { View, Text, Switch, Pressable, ScrollView, Alert, Modal, Platform } from 'react-native';
+import { View, Text, Switch, Pressable, ScrollView, Alert, Modal } from 'react-native';
 import { useRouter } from 'expo-router';
 import { usePreferencesStore } from '../../store/preferencesStore';
+import { useSessionStore } from '../../store/sessionStore';
+import { useSankalpaStore } from '../../store/sankalpaStore';
 import { Bell, Flame, Check } from 'lucide-react-native';
 import { scheduleDailyReminder, cancelDailyReminder, requestNotificationPermissions } from '../../lib/notifications';
+import {
+  clearPracticeDataForTesting,
+  getPracticeProgressSnapshot,
+  resetDatabaseForFreshStart,
+  seedMockHistoryForTesting,
+} from '../../db/database';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Generate time options every 30 mins
@@ -22,8 +30,11 @@ function formatTime(t: string) {
 
 export default function ProfileScreen() {
   const preferences = usePreferencesStore();
+  const clearSessionState = useSessionStore((state) => state.clearSessionState);
+  const loadAllSankalpas = useSankalpaStore((state) => state.loadAllSankalpas);
   const router = useRouter();
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [isTestingBusy, setIsTestingBusy] = useState(false);
 
   const handleReminderToggle = async (value: boolean) => {
     if (value) {
@@ -48,6 +59,31 @@ export default function ProfileScreen() {
     setShowTimePicker(false);
     if (preferences.reminderEnabled) {
       await scheduleDailyReminder(time, preferences.userName);
+    }
+  };
+
+  const refreshTestingState = async () => {
+    const snapshot = await getPracticeProgressSnapshot();
+    preferences.setPracticeProgress({
+      currentStreak: snapshot.currentStreak,
+      bestStreak: snapshot.bestStreak,
+      lastSessionDate: snapshot.lastSessionDate,
+      reviewPromptShown: false,
+    });
+    await loadAllSankalpas();
+    clearSessionState();
+  };
+
+  const runTestingAction = async (work: () => Promise<void>) => {
+    if (isTestingBusy) return;
+    setIsTestingBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      console.warn('Testing action failed:', error);
+      Alert.alert('Testing Action Failed', 'Something went wrong while updating local test data.');
+    } finally {
+      setIsTestingBusy(false);
     }
   };
 
@@ -138,29 +174,101 @@ export default function ProfileScreen() {
               </View>
            </Pressable>
 
-           <Pressable 
-             className="py-4 mt-2 bg-red-500/10 rounded-xl"
-             onPress={() => {
-               Alert.alert(
-                 "Test Onboarding",
-                 "Are you sure you want to test from scratch? This will sign you out and take you back to the name entry screen.",
-                 [
-                   { text: "Cancel", style: "cancel" },
-                   { 
-                     text: "Start Over", 
-                     style: "destructive",
-                     onPress: () => {
-                       preferences.setUserName("");
-                       preferences.setOnboardingComplete(false);
-                       router.replace('/');
-                     }
-                   }
-                 ]
-               );
-             }}
-           >
-              <Text className="text-red-700 font-bold tracking-wide text-center text-lg">Test App From Scratch</Text>
-           </Pressable>
+           {__DEV__ && (
+             <View className="mt-4 pt-4 border-t border-border">
+               <Text className="text-text-secondary uppercase tracking-wider text-xs font-semibold mb-3">Testing Tools</Text>
+
+               <Pressable
+                 disabled={isTestingBusy}
+                 className={`py-3.5 rounded-xl mb-3 ${isTestingBusy ? 'bg-amber-500/10' : 'bg-amber-500/10'}`}
+                 onPress={() => {
+                   Alert.alert(
+                     'Seed Mock History',
+                     'This will replace local sessions, stats, and sankalpas with realistic mock history for internal testing.',
+                     [
+                       { text: 'Cancel', style: 'cancel' },
+                       {
+                         text: 'Seed History',
+                         onPress: () => {
+                           void runTestingAction(async () => {
+                             const snapshot = await seedMockHistoryForTesting();
+                             preferences.setPracticeProgress({
+                               currentStreak: snapshot.currentStreak,
+                               bestStreak: snapshot.bestStreak,
+                               lastSessionDate: snapshot.lastSessionDate,
+                               reviewPromptShown: false,
+                             });
+                             await loadAllSankalpas();
+                             clearSessionState();
+                             Alert.alert('Mock History Ready', 'Your local app now has seeded sessions and stats for testing charts and completion flows.');
+                           });
+                         },
+                       },
+                     ]
+                   );
+                 }}
+               >
+                 <Text className="text-amber-800 font-bold tracking-wide text-center text-base">Seed Mock History</Text>
+               </Pressable>
+
+               <Pressable
+                 disabled={isTestingBusy}
+                 className="py-3.5 rounded-xl mb-3 bg-orange-500/10"
+                 onPress={() => {
+                   Alert.alert(
+                     'Clear Practice Data',
+                     'This will remove local sessions, stats, and sankalpas but keep your profile and built-in mantras intact.',
+                     [
+                       { text: 'Cancel', style: 'cancel' },
+                       {
+                         text: 'Clear Data',
+                         style: 'destructive',
+                         onPress: () => {
+                           void runTestingAction(async () => {
+                             await clearPracticeDataForTesting();
+                             await refreshTestingState();
+                             Alert.alert('Practice Data Cleared', 'You can now test empty states and fresh-session flows.');
+                           });
+                         },
+                       },
+                     ]
+                   );
+                 }}
+               >
+                 <Text className="text-orange-800 font-bold tracking-wide text-center text-base">Clear Practice Data</Text>
+               </Pressable>
+
+               <Pressable
+                 disabled={isTestingBusy}
+                 className="py-4 mt-1 bg-red-500/10 rounded-xl"
+                 onPress={() => {
+                   Alert.alert(
+                     'Start From Scratch',
+                     'This will remove local sessions, stats, sankalpas, custom mantras, reminder state, and take you back to onboarding.',
+                     [
+                       { text: 'Cancel', style: 'cancel' },
+                       {
+                         text: 'Start Over',
+                         style: 'destructive',
+                         onPress: () => {
+                           void runTestingAction(async () => {
+                             await resetDatabaseForFreshStart();
+                             await cancelDailyReminder();
+                             preferences.resetAllPreferencesForTesting();
+                             await loadAllSankalpas();
+                             clearSessionState();
+                             router.replace('/');
+                           });
+                         },
+                       },
+                     ]
+                   );
+                 }}
+               >
+                 <Text className="text-red-700 font-bold tracking-wide text-center text-lg">Start From Scratch</Text>
+               </Pressable>
+             </View>
+           )}
         </View>
       </View>
 

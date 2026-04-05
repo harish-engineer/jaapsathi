@@ -1,7 +1,6 @@
 import { create } from 'zustand/index.js';
 import { persist, createJSONStorage, StateStorage } from 'zustand/middleware.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 
 const zustandStorage: StateStorage = {
   setItem: (name, value) => {
@@ -26,6 +25,7 @@ interface PreferencesState {
   hapticsEnabled: boolean;
   reminderEnabled: boolean;
   reminderTime: string;
+  reviewPromptShown: boolean;
 
   setUserName: (name: string) => void;
   setSelectedTradition: (tradition: string) => void;
@@ -34,6 +34,14 @@ interface PreferencesState {
   setHapticsEnabled: (enabled: boolean) => void;
   setReminderEnabled: (enabled: boolean) => void;
   setReminderTime: (time: string) => void;
+  setReviewPromptShown: (shown: boolean) => void;
+  setPracticeProgress: (progress: {
+    currentStreak: number;
+    bestStreak: number;
+    lastSessionDate: string;
+    reviewPromptShown?: boolean;
+  }) => void;
+  resetAllPreferencesForTesting: () => void;
   updateStreak: (dateStr: string) => { streakUpdated: boolean, newStreak: number };
 }
 
@@ -50,6 +58,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       hapticsEnabled: true,
       reminderEnabled: false,
       reminderTime: '06:00',
+      reviewPromptShown: false,
 
       setUserName: (name) => set({ userName: name }),
       setSelectedTradition: (tradition) => set({ selectedTradition: tradition }),
@@ -58,6 +67,28 @@ export const usePreferencesStore = create<PreferencesState>()(
       setHapticsEnabled: (enabled) => set({ hapticsEnabled: enabled }),
       setReminderEnabled: (enabled) => set({ reminderEnabled: enabled }),
       setReminderTime: (time) => set({ reminderTime: time }),
+      setReviewPromptShown: (shown) => set({ reviewPromptShown: shown }),
+      setPracticeProgress: ({ currentStreak, bestStreak, lastSessionDate, reviewPromptShown }) =>
+        set((state) => ({
+          currentStreak,
+          bestStreak,
+          lastSessionDate,
+          reviewPromptShown: reviewPromptShown ?? state.reviewPromptShown,
+        })),
+      resetAllPreferencesForTesting: () =>
+        set({
+          userName: '',
+          selectedTradition: 'hindu',
+          defaultBeadCount: 108,
+          currentStreak: 0,
+          bestStreak: 0,
+          lastSessionDate: '',
+          onboardingComplete: false,
+          hapticsEnabled: true,
+          reminderEnabled: false,
+          reminderTime: '06:00',
+          reviewPromptShown: false,
+        }),
       
       updateStreak: (dateStr) => {
         const { lastSessionDate, currentStreak, bestStreak } = get();

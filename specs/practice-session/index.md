@@ -20,3 +20,10 @@ Keywords: completion, celebration, share card, view-shot, share to status, post-
 Read this when: changing the completion screen, save flow, celebration messaging, or outbound share behavior.
 
 - [completion-and-sharing.md](./completion-and-sharing.md)
+
+## Review And Feedback Prompt
+Summary: Defines the one-time mobile prompt after three real sessions, including star-rating branching into native store review or private feedback.
+Keywords: app review, feedback prompt, stars, store review, low rating, session milestone
+Read this when: changing when review is requested, how low ratings are handled, or where feedback should go.
+
+- [review-and-feedback-prompt.md](./review-and-feedback-prompt.md)
